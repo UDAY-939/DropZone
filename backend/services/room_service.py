@@ -1,3 +1,4 @@
+import re
 import string
 import random
 import secrets
@@ -6,31 +7,52 @@ from models import db
 from models.room import Room
 from services.storage_service import StorageService
 
+ROOM_CODE_PATTERN = re.compile(r"^[A-Z0-9_-]{3,32}$")
+
+
 class RoomService:
     @staticmethod
     def generate_room_code(length=6, room_type="personal"):
         if room_type == "personal":
-            # 6-digit numeric code easy to type/scan
             chars = string.digits
             return "".join(random.choices(chars, k=6))
-        else:
-            # Global room code: alphanumeric like DZ-XXXX
-            chars = string.ascii_uppercase + string.digits
-            suffix = "".join(random.choices(chars, k=5))
-            return f"DZ-{suffix}"
+        chars = string.ascii_uppercase + string.digits
+        suffix = "".join(random.choices(chars, k=5))
+        return f"DZ-{suffix}"
 
     @staticmethod
     def create_room(room_type="personal", password=None, custom_code=None, expiry_hours=2):
+        if room_type not in ("personal", "global"):
+            raise ValueError("Invalid room type. Must be 'personal' or 'global'.")
+
         if custom_code:
             code = custom_code.strip().upper()
-            existing = Room.query.filter_by(room_code=code, status="active").first()
+            if not ROOM_CODE_PATTERN.match(code):
+                raise ValueError("Room code must be 3-32 characters (letters, numbers, - or _).")
+            existing = Room.query.filter_by(room_code=code).first()
             if existing:
-                raise ValueError("Room code already exists. Please choose another code.")
+                if existing.status == "active":
+                    raise ValueError("Room code already exists. Please choose another code.")
+                # Clean up previously closed/expired room holding this code
+                StorageService.delete_room_folder(existing.room_code)
+                db.session.delete(existing)
+                db.session.commit()
         else:
-            for _ in range(10):
-                code = RoomService.generate_room_code(room_type=room_type)
-                if not Room.query.filter_by(room_code=code, status="active").first():
+            code = None
+            for _ in range(15):
+                candidate = RoomService.generate_room_code(room_type=room_type)
+                existing = Room.query.filter_by(room_code=candidate).first()
+                if not existing:
+                    code = candidate
                     break
+                if existing.status != "active":
+                    StorageService.delete_room_folder(existing.room_code)
+                    db.session.delete(existing)
+                    db.session.commit()
+                    code = candidate
+                    break
+            if not code:
+                raise RuntimeError("Unable to generate a unique room code. Please try again.")
 
         owner_token = secrets.token_hex(24)
 
@@ -43,7 +65,7 @@ class RoomService:
             room_type=room_type,
             owner_token=owner_token,
             expires_at=expires_at,
-            status="active"
+            status="active",
         )
         if password:
             room.set_password(password)
@@ -60,12 +82,12 @@ class RoomService:
         room = Room.query.filter_by(room_code=code).first()
         if not room or room.status != "active":
             return None
-        # Check expiry for personal room
         if room.expires_at:
             exp = room.expires_at
             if exp.tzinfo is None:
                 exp = exp.replace(tzinfo=timezone.utc)
             if datetime.now(timezone.utc) > exp:
+                StorageService.delete_room_folder(room.room_code)
                 room.status = "closed"
                 db.session.commit()
                 return None
@@ -80,7 +102,6 @@ class RoomService:
         if owner_token and room.owner_token != owner_token:
             return False, "Unauthorized: invalid owner token"
 
-        # Delete physical files
         StorageService.delete_room_folder(room.room_code)
 
         db.session.delete(room)

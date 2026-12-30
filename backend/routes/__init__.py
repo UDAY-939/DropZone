@@ -58,8 +58,14 @@ def get_room_details(room_code):
     if not room:
         return jsonify({"error": "Room not found or expired"}), 404
 
-    files = [f.to_dict() for f in room.files]
-    messages = [m.to_dict() for m in room.messages]
+    files = [
+        f.to_dict()
+        for f in sorted(room.files, key=lambda x: x.uploaded_at or 0, reverse=True)
+    ]
+    messages = [
+        m.to_dict()
+        for m in sorted(room.messages, key=lambda x: x.created_at or 0)
+    ]
 
     data = room.to_dict()
     data["files"] = files

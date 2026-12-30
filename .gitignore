@@ -5,6 +5,8 @@ __pycache__/
 venv/
 .env
 .pytest_cache/
+backend/dropzone.db
+backend/uploads/
 
 # Node
 node_modules/

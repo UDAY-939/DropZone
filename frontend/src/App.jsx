@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 
 // Backend API Base URL (uses relative /api in dev with proxy, or VITE_API_URL in production)
-const API_BASE = import.meta.env.VITE_API_URL || '';
+const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
 
 export default function App() {
   const [view, setView] = useState('home'); // 'home' | 'room'

@@ -4,23 +4,24 @@ from flask_cors import CORS
 from flask_socketio import SocketIO
 from dotenv import load_dotenv
 
+load_dotenv()
+
 from config import Config
 from models import db
 from routes import api_bp
 from services.webrtc_service import register_socket_events
 
-load_dotenv()
+socketio = SocketIO(cors_allowed_origins=Config.CORS_ORIGINS, async_mode="threading")
 
-socketio = SocketIO(cors_allowed_origins="*", async_mode="threading")
 
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
     # Initialize extensions
-    CORS(app, origins="*")
+    CORS(app, origins=app.config["CORS_ORIGINS"])
     db.init_app(app)
-    socketio.init_app(app)
+    socketio.init_app(app, cors_allowed_origins=app.config["CORS_ORIGINS"])
 
     # Register blueprints
     app.register_blueprint(api_bp)
@@ -33,6 +34,7 @@ def create_app():
         db.create_all()
 
     return app
+
 
 app = create_app()
 
