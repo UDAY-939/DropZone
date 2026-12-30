@@ -144,7 +144,6 @@ DropZone/
 │   └── DEPLOYMENT_GUIDE.md# Cloud hosting walkthrough
 │
 ├── render.yaml            # Render infrastructure as code
-├── railway.json           # Railway deployment config
 └── README.md
 ```
 
